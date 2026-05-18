@@ -398,29 +398,35 @@ async function loadAll(){
     tryLS(()=>localStorage.setItem('vs_shoot_ids',JSON.stringify(oldData.map(s=>s.id))));
     tryLS(()=>localStorage.removeItem('vs_shoots'));
   }
-  await openDB().catch(()=>{db=null;});
+  try { await openDB(); } catch(e) { db=null; console.warn('IndexedDB unavailable',e); }
   loadShoots();
-  // Attach photos from IndexedDB into current shoot's inspo cards
-  await attachPhotos(currentShoot());
+  // Rehydrate ALL shoots' photos so switching shoots works instantly
+  await Promise.all(shoots.map(s=>attachPhotos(s)));
 }
 
 async function attachPhotos(shoot){
   const cards=shoot.inspo||[];
-  await loadAllPhotos(cards);
+  // loadAllPhotos mutates each card.photo in place
+  await Promise.all(cards.map(async card=>{
+    if(card.hasPhoto && !card.photo){
+      card.photo = await loadPhoto(card.id);
+    }
+  }));
 }
 
 function saveAll(){
-  // Save shoot metadata (no photos) to localStorage
   const ids=shoots.map(s=>s.id);
   tryLS(()=>localStorage.setItem('vs_shoot_ids',JSON.stringify(ids)));
   tryLS(()=>localStorage.setItem('vs_current',currentShootId));
   shoots.forEach(shoot=>{
-    // Strip photos before saving to localStorage — they live in IndexedDB
+    // Strip photo data before saving to localStorage — only metadata goes here
+    // Photos live in IndexedDB; hasPhoto:true tells loadAll to fetch them back
     const slim={...shoot,inspo:(shoot.inspo||[]).map(c=>{
+      const hasP = !!(c.photo || c.hasPhoto);
       const{photo,...rest}=c;
-      return{...rest,hasPhoto:!!photo||!!c.hasPhoto};
+      return{...rest, hasPhoto:hasP};
     })};
-    tryLS(()=>localStorage.setItem('vs_shoot_'+shoot.id,JSON.stringify(slim)));
+    tryLS(()=>localStorage.setItem('vs_shoot_'+shoot.id, JSON.stringify(slim)));
   });
 }
 
