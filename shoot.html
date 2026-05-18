@@ -333,43 +333,40 @@ const g=id=>document.getElementById(id);
 
 // ── SHOOTS (top-level containers) ──
 function loadAll(){
-  shoots=tryLS(()=>JSON.parse(localStorage.getItem('vs_shoots')))||[];
+  // Migrate from old single-key format if present
+  const oldData=tryLS(()=>JSON.parse(localStorage.getItem('vs_shoots')));
+  if(oldData&&oldData.length){
+    oldData.forEach(s=>{tryLS(()=>localStorage.setItem('vs_shoot_'+s.id,JSON.stringify(s)));});
+    tryLS(()=>localStorage.setItem('vs_shoot_ids',JSON.stringify(oldData.map(s=>s.id))));
+    tryLS(()=>localStorage.removeItem('vs_shoots'));
+  }
+  // Load each shoot from its own key so photos don't share quota
+  const shootIds=tryLS(()=>JSON.parse(localStorage.getItem('vs_shoot_ids')))||[];
+  shoots=shootIds.map(id=>tryLS(()=>JSON.parse(localStorage.getItem('vs_shoot_'+id)))).filter(Boolean);
   if(!shoots.length){
     const id=uid();
     shoots=[{id,name:'My First Shoot',shots:defShots(),ideas:defIdeas(),inspo:defInspo()}];
   }
-  // Re-attach photos stored separately by card id
-  shoots.forEach(shoot=>{
-    (shoot.inspo||[]).forEach(card=>{
-      if(card.hasPhoto){
-        card.photo=tryLS(()=>localStorage.getItem('vs_photo_'+card.id))||null;
-      }
-    });
-  });
   currentShootId=tryLS(()=>localStorage.getItem('vs_current'))||shoots[0].id;
   if(!shoots.find(s=>s.id===currentShootId)) currentShootId=shoots[0].id;
 }
 function saveAll(){
-  // Strip photos out of main object — save each separately so we never hit the 5MB limit
-  const shootsClean=shoots.map(shoot=>({
-    ...shoot,
-    inspo:(shoot.inspo||[]).map(card=>{
-      if(card.photo){
-        tryLS(()=>localStorage.setItem('vs_photo_'+card.id, card.photo));
-        const{photo,...rest}=card;
-        return{...rest,hasPhoto:true};
-      }
-      return{...card,hasPhoto:!!card.hasPhoto};
-    })
-  }));
-  const ok=tryLS(()=>{localStorage.setItem('vs_shoots',JSON.stringify(shootsClean));return true;});
-  if(!ok) toast('Save failed — storage full. Try deleting some photos.');
+  // Save each shoot separately — photos stay inside each shoot's own key
+  // This avoids the single 5MB key limit; each key gets its own quota slice
+  const ids=shoots.map(s=>s.id);
+  tryLS(()=>localStorage.setItem('vs_shoot_ids',JSON.stringify(ids)));
   tryLS(()=>localStorage.setItem('vs_current',currentShootId));
-}
-function cleanupOrphanPhotos(){
-  const allIds=new Set(shoots.flatMap(s=>(s.inspo||[]).map(c=>c.id)));
-  Object.keys(localStorage).filter(k=>k.startsWith('vs_photo_')).forEach(k=>{
-    if(!allIds.has(k.replace('vs_photo_','')))tryLS(()=>localStorage.removeItem(k));
+  shoots.forEach(shoot=>{
+    const ok=tryLS(()=>{
+      localStorage.setItem('vs_shoot_'+shoot.id, JSON.stringify(shoot));
+      return true;
+    });
+    if(!ok){
+      // Shoot too big even alone — strip photos and warn
+      const slim={...shoot,inspo:(shoot.inspo||[]).map(c=>({...c,photo:null,photoLost:true}))};
+      tryLS(()=>localStorage.setItem('vs_shoot_'+shoot.id, JSON.stringify(slim)));
+      toast('⚠️ Some photos removed — storage full. Delete old cards to free space.');
+    }
   });
 }
 function currentShoot(){return shoots.find(s=>s.id===currentShootId)||shoots[0];}
@@ -393,6 +390,7 @@ function switchShoot(id){
 function deleteShoot(id){
   if(shoots.length===1){toast('Need at least one shoot!');return;}
   if(!confirm('Delete this shoot and all its data?'))return;
+  tryLS(()=>localStorage.removeItem('vs_shoot_'+id));
   shoots=shoots.filter(s=>s.id!==id);
   if(currentShootId===id)currentShootId=shoots[0].id;
   saveAll();renderShootBar();renderAll();renderShootModal();
@@ -660,7 +658,13 @@ g('panel-inspo').addEventListener('drop',e=>{
   e.preventDefault();const file=e.dataTransfer.files[0];
   if(!file||!file.type.startsWith('image/'))return;
   const reader=new FileReader();
-  reader.onload=ev=>{pendingPhoto=ev.target.result;const prev=g('up-preview');prev.src=pendingPhoto;prev.style.display='block';toast('Photo ready!');};
+  reader.onload=ev=>{
+    compressImage(ev.target.result,1200,1600,0.70,compressed=>{
+      pendingPhoto=compressed;
+      const prev=g('up-preview');prev.src=compressed;prev.style.display='block';
+      toast('Photo ready!');
+    });
+  };
   reader.readAsDataURL(file);
 });
 
