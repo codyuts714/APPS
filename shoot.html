@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<title>Shoot Organizer</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet"/>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+:root{
+  --ink:#0d0d0d;--paper:#f5f2ec;--cream:#ede9e0;--warm:#e8e2d6;
+  --red:#e8341a;--gold:#d4a017;--muted:#7a7570;--border:#d4cfc7;
+  --hd:'Bebas Neue',sans-serif;--bd:'DM Sans',sans-serif;
+  --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);
+}
+html,body{height:100%;background:var(--paper);color:var(--ink);font-family:var(--bd);}
+input,select,textarea,button{font-family:var(--bd);}
+
+.nav{display:flex;border-bottom:2px solid var(--ink);position:sticky;top:0;z-index:100;background:var(--paper);}
+.nt{flex:1;padding:11px 4px 9px;text-align:center;cursor:pointer;font-family:var(--hd);font-size:14px;letter-spacing:.07em;color:var(--muted);border-right:2px solid var(--ink);transition:color .15s;position:relative;}
+.nt:last-child{border-right:none;}
+.nt.on{color:var(--ink);}
+.nt.on::after{content:'';position:absolute;bottom:-2px;left:0;right:0;height:3px;background:var(--red);}
+.ni{font-size:15px;display:block;margin-bottom:1px;}
+
+.panel{display:none;padding:14px 14px calc(var(--sb) + 80px);}
+.panel.on{display:block;}
+
+.sh{display:flex;align-items:baseline;gap:8px;margin-bottom:12px;}
+.st{font-family:var(--hd);font-size:30px;letter-spacing:.04em;line-height:1;}
+.sc{font-size:10px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;}
+
+/* FORM */
+.aform{background:var(--cream);border:1.5px dashed var(--border);border-radius:6px;padding:12px;margin-bottom:12px;}
+.aft{font-family:var(--hd);font-size:17px;letter-spacing:.05em;margin-bottom:9px;}
+.fr{display:flex;gap:7px;margin-bottom:7px;flex-wrap:wrap;}
+.fi{flex:1;min-width:100px;height:36px;background:#fff;border:1.5px solid var(--border);border-radius:5px;padding:0 9px;font-size:13px;color:var(--ink);outline:none;}
+.fi:focus{border-color:var(--ink);}
+.fi::placeholder{color:var(--muted);}
+select.fi{cursor:pointer;appearance:none;padding-right:24px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='7'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23aaa' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center;background-color:#fff;}
+select.fi option{background:#fff;}
+textarea.fi{height:54px;padding:7px 9px;resize:none;line-height:1.4;}
+.badd{width:100%;height:37px;background:var(--ink);color:var(--paper);border:none;border-radius:5px;font-family:var(--hd);font-size:16px;letter-spacing:.08em;cursor:pointer;}
+.badd:active{background:var(--red);}
+
+/* SHOTS */
+.frow{display:flex;gap:5px;margin-bottom:12px;overflow-x:auto;padding-bottom:2px;}
+.frow::-webkit-scrollbar{display:none;}
+.fp{padding:4px 10px;border-radius:99px;border:1.5px solid var(--border);font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;background:#fff;color:var(--muted);flex-shrink:0;}
+.fp.on{background:var(--ink);color:var(--paper);border-color:var(--ink);}
+
+.pw{margin-bottom:12px;}
+.pl{display:flex;justify-content:space-between;font-size:10px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:4px;}
+.pb{height:5px;background:var(--warm);border-radius:99px;overflow:hidden;}
+.pbf{height:100%;background:var(--red);border-radius:99px;transition:width .4s ease;}
+
+.scard{background:#fff;border:1.5px solid var(--border);border-radius:6px;margin-bottom:9px;overflow:hidden;}
+.scard.done{opacity:.5;}
+.scard.done .sname{text-decoration:line-through;color:var(--muted);}
+.shdr{display:flex;align-items:center;gap:9px;padding:10px 11px;}
+.schk{width:21px;height:21px;border-radius:50%;border:2px solid var(--border);background:transparent;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:11px;color:transparent;transition:all .15s;}
+.schk.on{background:var(--red);border-color:var(--red);color:#fff;}
+.sbdg{font-family:var(--hd);font-size:9px;letter-spacing:.08em;padding:2px 6px;border-radius:3px;flex-shrink:0;}
+.bw{background:#dbeafe;color:#1e40af;} .bc{background:#fce7f3;color:#9d174d;} .bb{background:#d1fae5;color:#065f46;} .bt{background:#fef3c7;color:#92400e;} .ba{background:#ede9fe;color:#5b21b6;} .bo{background:#f3f4f6;color:#374151;}
+.sname{flex:1;font-size:13px;font-weight:600;}
+.sdel{background:none;border:none;color:var(--border);cursor:pointer;font-size:13px;padding:2px;}
+.sdel:hover{color:var(--red);}
+.sbdy{padding:0 11px 9px;display:flex;gap:7px;align-items:flex-start;flex-wrap:wrap;}
+.smeta{font-size:11px;color:var(--muted);}
+.snotes{font-size:11px;color:var(--muted);font-style:italic;flex:1;min-width:80px;}
+
+/* IDEAS */
+.igrid{display:flex;flex-direction:column;gap:9px;}
+.icard{background:#fff;border:1.5px solid var(--border);border-radius:6px;padding:12px;position:relative;}
+.itag{display:inline-block;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.09em;padding:2px 6px;border-radius:3px;margin-bottom:6px;}
+.tc{background:#fef9c3;color:#713f12;} .tv{background:#fce7f3;color:#831843;} .ta{background:#dbeafe;color:#1e3a8a;} .tl{background:#d1fae5;color:#064e3b;} .tt{background:#ede9fe;color:#4c1d95;} .tg{background:#fee2e2;color:#7f1d1d;}
+.itext{font-size:13px;font-weight:500;line-height:1.4;margin-bottom:5px;}
+.idetail{font-size:11px;color:var(--muted);line-height:1.4;}
+.iacts{display:flex;gap:5px;margin-top:7px;}
+.ibtn{padding:3px 9px;border-radius:4px;font-size:11px;font-weight:600;cursor:pointer;border:1.5px solid var(--border);background:#fff;color:var(--muted);}
+.ibtn:active{border-color:var(--ink);}
+.ibtn.pri{background:var(--ink);color:var(--paper);border-color:var(--ink);}
+.idel{position:absolute;top:9px;right:9px;background:none;border:none;color:var(--border);cursor:pointer;font-size:12px;}
+.idel:hover{color:var(--red);}
+
+/* INSPO */
+.dctrls{display:flex;gap:6px;margin-bottom:12px;overflow-x:auto;}
+.dctrls::-webkit-scrollbar{display:none;}
+.dbtn{padding:5px 12px;border-radius:5px;border:1.5px solid var(--border);font-size:11px;font-weight:600;cursor:pointer;background:#fff;color:var(--muted);white-space:nowrap;flex-shrink:0;}
+.dbtn.on{background:var(--ink);color:var(--paper);border-color:var(--ink);}
+.igr{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.ipc{border-radius:6px;overflow:hidden;border:1.5px solid var(--border);cursor:pointer;position:relative;aspect-ratio:.72;display:flex;flex-direction:column;transition:transform .12s;}
+.ipc:active{transform:scale(.97);}
+.ipvis{flex:1;position:relative;overflow:hidden;background:#1a1a2e;display:flex;align-items:center;justify-content:center;}
+.ipvis img{width:100%;height:100%;object-fit:cover;display:block;}
+.ipvis .ipmoji{font-size:38px;}
+.ipovl{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:7px;background:linear-gradient(to top,rgba(0,0,0,.78) 0%,transparent 52%);}
+.iplbl{font-size:10px;font-weight:700;color:#fff;text-transform:uppercase;letter-spacing:.06em;line-height:1.2;}
+.ipsub{font-size:8px;color:rgba(255,255,255,.6);margin-top:1px;}
+.ipbot{padding:6px 7px;background:#fff;border-top:1px solid var(--border);}
+.ipmd{font-size:9px;color:var(--muted);}
+.ipstar{position:absolute;top:5px;right:5px;background:none;border:none;font-size:15px;cursor:pointer;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6));z-index:2;}
+
+/* UPLOAD ZONE */
+.up-zone{
+  border:2px dashed var(--border);border-radius:8px;
+  padding:18px 12px;text-align:center;cursor:pointer;
+  background:#fff;transition:border-color .15s,background .15s;
+  margin-bottom:7px;position:relative;
+}
+.up-zone.drag{border-color:var(--red);background:#fff5f3;}
+.up-zone input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;}
+.up-icon{font-size:28px;margin-bottom:4px;}
+.up-txt{font-size:12px;font-weight:600;color:var(--muted);}
+.up-sub{font-size:10px;color:var(--border);margin-top:2px;}
+.up-preview{width:100%;max-height:140px;object-fit:cover;border-radius:6px;display:none;margin-bottom:7px;border:1.5px solid var(--border);}
+.up-btns{display:flex;gap:6px;margin-bottom:7px;}
+.up-btn{flex:1;height:36px;border-radius:5px;border:1.5px solid var(--border);background:#fff;font-size:12px;font-weight:600;cursor:pointer;color:var(--muted);display:flex;align-items:center;justify-content:center;gap:4px;}
+.up-btn:active{border-color:var(--ink);color:var(--ink);}
+.up-btn.camera{background:var(--ink);color:var(--paper);border-color:var(--ink);}
+
+/* FULLSCREEN */
+.ipfull{position:fixed;inset:0;z-index:200;display:none;flex-direction:column;background:#000;}
+.ipfull.on{display:flex;}
+.ipf-img-wrap{flex:1;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;}
+.ipf-img-wrap img{max-width:100%;max-height:100%;object-fit:contain;display:block;}
+.ipf-emoji-bg{width:100%;height:100%;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;}
+.ipf-emoji-big{font-size:80px;}
+.ipf-bar{position:absolute;top:0;left:0;right:0;padding:14px 16px;background:linear-gradient(to bottom,rgba(0,0,0,.8),transparent);display:flex;align-items:flex-start;justify-content:space-between;z-index:5;}
+.ipft{font-family:var(--hd);font-size:22px;letter-spacing:.06em;color:#fff;line-height:1.1;}
+.ipfsub{font-size:10px;color:rgba(255,255,255,.55);margin-top:2px;}
+.ipf-close-btn{background:rgba(255,255,255,.15);border:none;color:#fff;width:32px;height:32px;border-radius:50%;font-size:16px;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center;}
+.ipf-bottom{background:rgba(0,0,0,.85);padding:12px 16px 20px;}
+.ipfb{font-size:13px;color:rgba(255,255,255,.65);line-height:1.5;margin-bottom:10px;}
+.ipfnav{display:flex;gap:8px;align-items:center;justify-content:center;}
+.ipfnb{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);color:#fff;font-size:22px;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+.ipf-counter{font-family:var(--hd);font-size:16px;color:rgba(255,255,255,.5);letter-spacing:.06em;min-width:50px;text-align:center;}
+
+.empty{text-align:center;padding:30px 16px;color:var(--muted);}
+.empty-icon{font-size:36px;margin-bottom:7px;}
+.empty-text{font-size:13px;}
+
+.toast{position:fixed;bottom:calc(var(--sb) + 76px);left:50%;transform:translateX(-50%) translateY(16px);background:var(--ink);color:var(--paper);border-radius:99px;padding:7px 18px;font-size:12px;font-weight:600;opacity:0;pointer-events:none;transition:all .2s;z-index:300;white-space:nowrap;}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0);}
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <a href="index.html" style="font-family:var(--hd);font-size:13px;letter-spacing:.05em;color:var(--muted);text-decoration:none;border:1.5px solid var(--border);border-radius:6px;padding:4px 10px;flex-shrink:0;">← HOME</a>
+  <div class="nt on" id="nt-shots" onclick="showPanel('shots')"><span class="ni">🎬</span>SHOTS</div>
+  <div class="nt" id="nt-ideas" onclick="showPanel('ideas')"><span class="ni">💡</span>IDEAS</div>
+  <div class="nt" id="nt-inspo" onclick="showPanel('inspo')"><span class="ni">✨</span>INSPO</div>
+</nav>
+
+<!-- SHOTS -->
+<div class="panel on" id="panel-shots">
+  <div class="aform">
+    <div class="aft">NEW SHOT</div>
+    <div class="fr"><input class="fi" id="sn" placeholder="Shot description"/></div>
+    <div class="fr">
+      <select class="fi" id="st2">
+        <option value="wide">Wide / Establishing</option>
+        <option value="close">Close-up</option>
+        <option value="broll">B-Roll</option>
+        <option value="talking">Talking Head</option>
+        <option value="aerial">Aerial / Drone</option>
+        <option value="other">Other</option>
+      </select>
+      <input class="fi" id="sd" placeholder="⏱ 0:30" style="max-width:82px;"/>
+    </div>
+    <div class="fr"><textarea class="fi" id="snotes" placeholder="Notes, angles, gear…"></textarea></div>
+    <button class="badd" id="sadd-btn">+ ADD SHOT</button>
+  </div>
+  <div class="sh"><div class="st">SHOT LIST</div><div class="sc" id="shot-ct">0 shots</div></div>
+  <div class="frow" id="filter-row">
+    <div class="fp on" data-f="all">All</div>
+    <div class="fp" data-f="wide">Wide</div>
+    <div class="fp" data-f="close">Close-up</div>
+    <div class="fp" data-f="broll">B-Roll</div>
+    <div class="fp" data-f="talking">Talking Head</div>
+    <div class="fp" data-f="aerial">Aerial</div>
+    <div class="fp" data-f="todo">To Do</div>
+  </div>
+  <div class="pw">
+    <div class="pl"><span>PROGRESS</span><span id="prog-lbl">0 / 0 done</span></div>
+    <div class="pb"><div class="pbf" id="pbf" style="width:0%"></div></div>
+  </div>
+  <div id="shots-list"></div>
+</div>
+
+<!-- IDEAS -->
+<div class="panel" id="panel-ideas">
+  <div class="aform">
+    <div class="aft">NEW IDEA</div>
+    <div class="fr">
+      <input class="fi" id="itxt" placeholder="Your idea…"/>
+      <select class="fi" id="itag" style="max-width:115px;">
+        <option value="concept">Concept</option>
+        <option value="visual">Visual</option>
+        <option value="audio">Audio</option>
+        <option value="location">Location</option>
+        <option value="talent">Talent</option>
+        <option value="gear">Gear</option>
+      </select>
+    </div>
+    <div class="fr"><textarea class="fi" id="idet" placeholder="Details, references, links…"></textarea></div>
+    <button class="badd" id="iadd-btn">+ ADD IDEA</button>
+  </div>
+  <div class="sh"><div class="st">IDEAS</div><div class="sc" id="idea-ct">0 ideas</div></div>
+  <div class="igrid" id="ideas-list"></div>
+</div>
+
+<!-- INSPO -->
+<div class="panel" id="panel-inspo">
+  <div class="sh"><div class="st">INSPO DECK</div><div class="sc" id="inspo-ct">0 cards</div></div>
+  <div class="dctrls" id="inspo-filters">
+    <div class="dbtn on" data-f="all">All</div>
+    <div class="dbtn" data-f="starred">⭐ Starred</div>
+    <div class="dbtn" data-f="mood">🎨 Mood</div>
+    <div class="dbtn" data-f="ref">📎 Ref</div>
+    <div class="dbtn" data-f="photo">📷 Photos</div>
+  </div>
+  <div class="aform">
+    <div class="aft">ADD CARD</div>
+
+    <!-- Photo upload -->
+    <img id="up-preview" class="up-preview" alt="preview"/>
+    <div class="up-btns">
+      <label class="up-btn">
+        📁 Choose photo
+        <input type="file" id="photo-file" accept="image/*" style="display:none;"/>
+      </label>
+      <label class="up-btn camera">
+        📷 Camera
+        <input type="file" id="photo-camera" accept="image/*" capture="environment" style="display:none;"/>
+      </label>
+    </div>
+
+    <div class="fr">
+      <input class="fi" id="iptitle" placeholder="Title (optional if photo added)"/>
+    </div>
+    <div class="fr">
+      <select class="fi" id="ipkind">
+        <option value="mood">🎨 Mood</option>
+        <option value="ref">📎 Reference</option>
+      </select>
+      <input class="fi" id="ipemoji" placeholder="🎬" style="max-width:64px;"/>
+      <input class="fi" id="ipcolor" type="color" value="#1a1a2e" style="max-width:52px;padding:4px 5px;cursor:pointer;"/>
+    </div>
+    <div class="fr"><textarea class="fi" id="ipbody" placeholder="Vibe, director ref, notes…"></textarea></div>
+    <button class="badd" id="ipadd-btn">+ ADD CARD</button>
+  </div>
+  <div class="igr" id="inspo-grid"></div>
+</div>
+
+<!-- FULLSCREEN INSPO -->
+<div class="ipfull" id="ipfull">
+  <div class="ipf-bar">
+    <div>
+      <div class="ipft" id="ift"></div>
+      <div class="ipfsub" id="ifsub"></div>
+    </div>
+    <button class="ipf-close-btn" id="ipf-close">✕</button>
+  </div>
+  <div class="ipf-img-wrap" id="ipf-img-wrap">
+    <!-- filled by JS -->
+  </div>
+  <div class="ipf-bottom">
+    <div class="ipfb" id="ifb"></div>
+    <div class="ipfnav">
+      <button class="ipfnb" id="ipf-prev">‹</button>
+      <div class="ipf-counter" id="ipf-counter">1/1</div>
+      <button class="ipfnb" id="ipf-next">›</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const BDGE={wide:['bw','Wide'],close:['bc','Close-up'],broll:['bb','B-Roll'],talking:['bt','Talking Head'],aerial:['ba','Aerial'],other:['bo','Other']};
+const TAGC={concept:'tc',visual:'tv',audio:'ta',location:'tl',talent:'tt',gear:'tg'};
+const TAGL={concept:'Concept',visual:'Visual',audio:'Audio',location:'Location',talent:'Talent',gear:'Gear'};
+
+let shots=[],ideas=[],inspo=[],sFilter='all',iFilter='all',fullIdx=0,fullVisible=[];
+
+function tryLS(fn){try{return fn();}catch(e){return null;}}
+const uid=()=>Math.random().toString(36).slice(2,8);
+const g=id=>document.getElementById(id);
+
+function load(){
+  shots=tryLS(()=>JSON.parse(localStorage.getItem('vs_s')))||defShots();
+  ideas=tryLS(()=>JSON.parse(localStorage.getItem('vs_i')))||defIdeas();
+  inspo=tryLS(()=>JSON.parse(localStorage.getItem('vs_p')))||defInspo();
+}
+function saveAll(){
+  tryLS(()=>localStorage.setItem('vs_s',JSON.stringify(shots)));
+  tryLS(()=>localStorage.setItem('vs_i',JSON.stringify(ideas)));
+  tryLS(()=>localStorage.setItem('vs_p',JSON.stringify(inspo)));
+}
+
+function defShots(){return[
+  {id:uid(),name:'Opening establishing shot',type:'wide',duration:'0:15',notes:'Golden hour if possible',done:false},
+  {id:uid(),name:'Product hero close-up',type:'close',duration:'0:10',notes:'Macro lens, clean bg',done:false},
+  {id:uid(),name:'Behind the scenes cutaways',type:'broll',duration:'0:30',notes:'Natural, candid feel',done:true},
+  {id:uid(),name:'Presenter intro to camera',type:'talking',duration:'1:00',notes:'Eye line at lens, lapel mic',done:false},
+];}
+function defIdeas(){return[
+  {id:uid(),text:'Extreme close-up opening — pull back to reveal location',tag:'concept',detail:'Creates mystery and context in one move.',pinned:false},
+  {id:uid(),text:'Natural window light for interview setup',tag:'visual',detail:'Soft side light, bounce card opposite side.',pinned:false},
+  {id:uid(),text:'Record 2 min ambience at every location',tag:'audio',detail:'Essential for smooth edits and natural sound design.',pinned:true},
+];}
+function defInspo(){return[
+  {id:uid(),title:'Golden Hour Silhouette',emoji:'🌅',kind:'mood',color:'#7c3a00',body:'Warm backlight, subject as shadow. Think Wong Kar-wai.',starred:false},
+  {id:uid(),title:'Clean Product Reveal',emoji:'🎞',kind:'ref',color:'#1a1a2e',body:'Minimal white studio. Sharp shadows. Slow push-in.',starred:true},
+  {id:uid(),title:'Handheld Intimacy',emoji:'🎥',kind:'mood',color:'#1a3a2e',body:'Slightly shaky, documentary feel. Close to subject.',starred:false},
+  {id:uid(),title:'Neon Night Texture',emoji:'🌃',kind:'mood',color:'#1a0a2e',body:'Coloured practical lights. Rain-slicked streets.',starred:false},
+  {id:uid(),title:'Aerial Grid Reveal',emoji:'🚁',kind:'ref',color:'#0a1a3a',body:'Top-down symmetry. Slowly zoom out. Cinematic scale.',starred:true},
+  {id:uid(),title:'Talking Head w/ Depth',emoji:'🎙',kind:'ref',color:'#2e1a0a',body:'Subject sharp, busy background blurred. 85mm+.',starred:false},
+];}
+
+function showPanel(id){
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));
+  document.querySelectorAll('.nt').forEach(t=>t.classList.remove('on'));
+  g('panel-'+id).classList.add('on');
+  g('nt-'+id).classList.add('on');
+  if(id==='shots')renderShots();
+  if(id==='ideas')renderIdeas();
+  if(id==='inspo')renderInspo();
+}
+
+function toast(msg){
+  const t=g('toast');t.textContent=msg;t.classList.add('on');
+  clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2000);
+}
+
+/* ── SHOTS ── */
+function addShot(){
+  const name=g('sn').value.trim();if(!name)return;
+  shots.push({id:uid(),name,type:g('st2').value,duration:g('sd').value.trim(),notes:g('snotes').value.trim(),done:false});
+  g('sn').value='';g('sd').value='';g('snotes').value='';
+  saveAll();renderShots();toast('Shot added!');
+}
+function toggleShot(id){
+  const s=shots.find(x=>x.id===id);if(!s)return;
+  s.done=!s.done;saveAll();renderShots();
+  if(s.done)toast('✓ Shot done!');
+}
+function delShot(id){shots=shots.filter(x=>x.id!==id);saveAll();renderShots();}
+
+function renderShots(){
+  const done=shots.filter(s=>s.done).length;
+  g('shot-ct').textContent=shots.length+' shot'+(shots.length!==1?'s':'');
+  g('prog-lbl').textContent=done+' / '+shots.length+' done';
+  g('pbf').style.width=(shots.length?Math.round(done/shots.length*100):0)+'%';
+  let vis=shots;
+  if(sFilter==='todo')vis=shots.filter(s=>!s.done);
+  else if(sFilter!=='all')vis=shots.filter(s=>s.type===sFilter);
+  const el=g('shots-list');
+  if(!vis.length){el.innerHTML='<div class="empty"><div class="empty-icon">🎬</div><div class="empty-text">No shots — add one above!</div></div>';return;}
+  el.innerHTML=vis.map(s=>{
+    const[bc,bl]=BDGE[s.type]||['bo','Other'];
+    return`<div class="scard${s.done?' done':''}">
+      <div class="shdr">
+        <div class="schk${s.done?' on':''}" data-id="${s.id}">${s.done?'✓':''}</div>
+        <span class="sbdg ${bc}">${bl}</span>
+        <div class="sname">${s.name}</div>
+        <button class="sdel" data-id="${s.id}">✕</button>
+      </div>
+      ${(s.duration||s.notes)?`<div class="sbdy">${s.duration?`<div class="smeta">⏱ ${s.duration}</div>`:''} ${s.notes?`<div class="snotes">${s.notes}</div>`:''}</div>`:''}
+    </div>`;
+  }).join('');
+  el.querySelectorAll('.schk').forEach(b=>b.addEventListener('click',()=>toggleShot(b.dataset.id)));
+  el.querySelectorAll('.sdel').forEach(b=>b.addEventListener('click',()=>delShot(b.dataset.id)));
+}
+
+/* ── IDEAS ── */
+function addIdea(){
+  const text=g('itxt').value.trim();if(!text)return;
+  ideas.push({id:uid(),text,tag:g('itag').value,detail:g('idet').value.trim(),pinned:false});
+  g('itxt').value='';g('idet').value='';
+  saveAll();renderIdeas();toast('Idea saved!');
+}
+function pinIdea(id){const i=ideas.find(x=>x.id===id);if(i){i.pinned=!i.pinned;saveAll();renderIdeas();}}
+function toShots(id){
+  const i=ideas.find(x=>x.id===id);if(!i)return;
+  shots.push({id:uid(),name:i.text,type:'other',duration:'',notes:i.detail,done:false});
+  saveAll();showPanel('shots');toast('Added to shot list!');
+}
+function delIdea(id){ideas=ideas.filter(x=>x.id!==id);saveAll();renderIdeas();}
+
+function renderIdeas(){
+  g('idea-ct').textContent=ideas.length+' idea'+(ideas.length!==1?'s':'');
+  const sorted=[...ideas].sort((a,b)=>b.pinned-a.pinned);
+  const el=g('ideas-list');
+  if(!sorted.length){el.innerHTML='<div class="empty"><div class="empty-icon">💡</div><div class="empty-text">No ideas yet!</div></div>';return;}
+  el.innerHTML=sorted.map(i=>`
+    <div class="icard">
+      <button class="idel" data-id="${i.id}">✕</button>
+      <span class="itag ${TAGC[i.tag]||'tc'}">${TAGL[i.tag]||i.tag}</span>
+      <div class="itext">${i.text}</div>
+      ${i.detail?`<div class="idetail">${i.detail}</div>`:''}
+      <div class="iacts">
+        <button class="ibtn${i.pinned?' pri':''}" data-pin="${i.id}">${i.pinned?'📌 Pinned':'📌 Pin'}</button>
+        <button class="ibtn" data-shots="${i.id}">→ Shot list</button>
+      </div>
+    </div>`).join('');
+  el.querySelectorAll('.idel').forEach(b=>b.addEventListener('click',()=>delIdea(b.dataset.id)));
+  el.querySelectorAll('[data-pin]').forEach(b=>b.addEventListener('click',()=>pinIdea(b.dataset.pin)));
+  el.querySelectorAll('[data-shots]').forEach(b=>b.addEventListener('click',()=>toShots(b.dataset.shots)));
+}
+
+/* ── INSPO ── */
+let pendingPhoto=null; // base64 string
+
+function setupPhotoInputs(){
+  ['photo-file','photo-camera'].forEach(id=>{
+    g(id).addEventListener('change',e=>{
+      const file=e.target.files[0];if(!file)return;
+      const reader=new FileReader();
+      reader.onload=ev=>{
+        pendingPhoto=ev.target.result;
+        const prev=g('up-preview');
+        prev.src=pendingPhoto;prev.style.display='block';
+        toast('Photo ready!');
+      };
+      reader.readAsDataURL(file);
+      e.target.value=''; // reset so same file can be re-selected
+    });
+  });
+}
+
+function addInspo(){
+  const title=g('iptitle').value.trim()||'Untitled';
+  if(!pendingPhoto&&!title&&title==='Untitled'){g('iptitle').focus();return;}
+  inspo.push({
+    id:uid(),
+    title,
+    emoji:g('ipemoji').value||'🎬',
+    kind:g('ipkind').value,
+    color:g('ipcolor').value,
+    body:g('ipbody').value.trim(),
+    starred:false,
+    photo:pendingPhoto||null
+  });
+  g('iptitle').value='';g('ipemoji').value='';g('ipbody').value='';
+  g('up-preview').style.display='none';g('up-preview').src='';
+  pendingPhoto=null;
+  saveAll();renderInspo();toast('Card added!');
+}
+function starInspo(id){const c=inspo.find(x=>x.id===id);if(c){c.starred=!c.starred;saveAll();renderInspo();}}
+function delInspo(id){inspo=inspo.filter(x=>x.id!==id);saveAll();renderInspo();}
+
+function getVisible(){
+  if(iFilter==='starred')return inspo.filter(c=>c.starred);
+  if(iFilter==='mood')return inspo.filter(c=>c.kind==='mood');
+  if(iFilter==='ref')return inspo.filter(c=>c.kind==='ref');
+  if(iFilter==='photo')return inspo.filter(c=>c.photo);
+  return inspo;
+}
+
+function openFull(id){
+  fullVisible=getVisible();
+  fullIdx=fullVisible.findIndex(c=>c.id===id);
+  showFull();
+}
+function showFull(){
+  const c=fullVisible[fullIdx];if(!c)return;
+  g('ift').textContent=c.title;
+  g('ifsub').textContent=(c.kind==='mood'?'🎨 Mood':'📎 Reference')+(c.starred?' · ⭐':'');
+  g('ifb').textContent=c.body||'';
+  g('ipf-counter').textContent=`${fullIdx+1}/${fullVisible.length}`;
+
+  const wrap=g('ipf-img-wrap');
+  if(c.photo){
+    wrap.innerHTML=`<img src="${c.photo}" alt="${c.title}" style="max-width:100%;max-height:100%;object-fit:contain;"/>`;
+    g('ipfull').style.background='#000';
+  } else {
+    wrap.innerHTML=`<div class="ipf-emoji-bg" style="background:${c.color};width:100%;height:100%;"><div class="ipf-emoji-big">${c.emoji}</div></div>`;
+    g('ipfull').style.background=c.color;
+  }
+  g('ipfull').classList.add('on');
+}
+function stepFull(d){fullIdx=(fullIdx+d+fullVisible.length)%fullVisible.length;showFull();}
+
+function renderInspo(){
+  const vis=getVisible();
+  g('inspo-ct').textContent=vis.length+' card'+(vis.length!==1?'s':'');
+  const gr=g('inspo-grid');
+  if(!vis.length){gr.innerHTML='<div class="empty" style="grid-column:1/-1"><div class="empty-icon">✨</div><div class="empty-text">No cards yet!<br/>Add a photo or pick a vibe.</div></div>';return;}
+  gr.innerHTML=vis.map(c=>`
+    <div class="ipc" data-open="${c.id}">
+      <div class="ipvis" style="background:${c.color};">
+        ${c.photo
+          ? `<img src="${c.photo}" alt="${c.title}" style="width:100%;height:100%;object-fit:cover;display:block;"/>`
+          : `<span class="ipmoji">${c.emoji}</span>`}
+        <div class="ipovl">
+          <div class="iplbl">${c.title}</div>
+          <div class="ipsub">${c.kind==='mood'?'🎨 Mood':'📎 Ref'}${c.photo?' · 📷':''}</div>
+        </div>
+        <button class="ipstar" data-star="${c.id}">${c.starred?'⭐':'☆'}</button>
+      </div>
+      <div class="ipbot"><div class="ipmd">${c.body?c.body.substring(0,40)+(c.body.length>40?'…':''):'Tap to view'}</div></div>
+    </div>`).join('');
+  gr.querySelectorAll('[data-open]').forEach(el=>el.addEventListener('click',()=>openFull(el.dataset.open)));
+  gr.querySelectorAll('[data-star]').forEach(btn=>btn.addEventListener('click',e=>{e.stopPropagation();starInspo(btn.dataset.star);}));
+}
+
+/* EVENTS */
+g('sadd-btn').addEventListener('click',addShot);
+g('iadd-btn').addEventListener('click',addIdea);
+g('ipadd-btn').addEventListener('click',addInspo);
+g('sn').addEventListener('keydown',e=>{if(e.key==='Enter')addShot();});
+g('itxt').addEventListener('keydown',e=>{if(e.key==='Enter')addIdea();});
+
+g('filter-row').querySelectorAll('.fp').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    sFilter=btn.dataset.f;
+    g('filter-row').querySelectorAll('.fp').forEach(b=>b.classList.remove('on'));
+    btn.classList.add('on');renderShots();
+  });
+});
+g('inspo-filters').querySelectorAll('.dbtn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    iFilter=btn.dataset.f;
+    g('inspo-filters').querySelectorAll('.dbtn').forEach(b=>b.classList.remove('on'));
+    btn.classList.add('on');renderInspo();
+  });
+});
+
+g('ipf-close').addEventListener('click',()=>g('ipfull').classList.remove('on'));
+g('ipf-prev').addEventListener('click',()=>stepFull(-1));
+g('ipf-next').addEventListener('click',()=>stepFull(1));
+
+/* SWIPE on fullscreen */
+let tx=0;
+g('ipfull').addEventListener('touchstart',e=>{tx=e.touches[0].clientX;},{passive:true});
+g('ipfull').addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-tx;if(Math.abs(dx)>50)stepFull(dx<0?1:-1);},{passive:true});
+
+/* DRAG & DROP onto the inspo panel */
+g('panel-inspo').addEventListener('dragover',e=>{e.preventDefault();});
+g('panel-inspo').addEventListener('drop',e=>{
+  e.preventDefault();
+  const file=e.dataTransfer.files[0];
+  if(!file||!file.type.startsWith('image/'))return;
+  const reader=new FileReader();
+  reader.onload=ev=>{
+    pendingPhoto=ev.target.result;
+    const prev=g('up-preview');prev.src=pendingPhoto;prev.style.display='block';
+    toast('Photo ready — fill in details and add!');
+  };
+  reader.readAsDataURL(file);
+});
+
+/* Close fullscreen on backdrop click */
+g('ipfull').addEventListener('click',e=>{if(e.target===g('ipfull'))g('ipfull').classList.remove('on');});
+
+setupPhotoInputs();
+load();
+renderShots();
+</script>
+</body>
+</html>

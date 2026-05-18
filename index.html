@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<title>My Apps</title>
+<link rel="manifest" href="manifest.json"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="My Apps"/>
+<meta name="theme-color" content="#0a0a0a"/>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet"/>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+:root{
+  --bg:#0a0a0a;--surf:#141414;--brd:rgba(255,255,255,0.08);
+  --txt:#f5f5f5;--mut:rgba(245,245,245,0.45);
+  --yellow:#fed000;--red:#e8341a;
+  --hd:'Bebas Neue',sans-serif;--bd:'DM Sans',sans-serif;
+  --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);
+}
+html,body{height:100%;background:var(--bg);color:var(--txt);font-family:var(--bd);}
+
+.wrap{
+  min-height:100vh;
+  padding:calc(var(--st) + 48px) 24px calc(var(--sb) + 48px);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:0;
+}
+
+.eyebrow{
+  font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.14em;
+  color:var(--mut);margin-bottom:10px;
+}
+.title{
+  font-family:var(--hd);font-size:52px;letter-spacing:.04em;
+  background:linear-gradient(135deg,var(--yellow),#ff9d00);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  background-clip:text;line-height:1;margin-bottom:6px;text-align:center;
+}
+.sub{font-size:14px;color:var(--mut);margin-bottom:48px;text-align:center;}
+
+.apps{display:flex;flex-direction:column;gap:14px;width:100%;max-width:380px;}
+
+.app-card{
+  display:block;text-decoration:none;
+  background:var(--surf);border:1px solid var(--brd);border-radius:16px;
+  padding:20px 22px;
+  display:flex;align-items:center;gap:18px;
+  transition:transform .15s,border-color .15s;
+  position:relative;overflow:hidden;
+}
+.app-card::before{
+  content:'';position:absolute;top:0;left:0;bottom:0;width:4px;border-radius:4px 0 0 4px;
+}
+.app-card.yellow::before{background:var(--yellow);}
+.app-card.red::before{background:var(--red);}
+.app-card:active{transform:scale(.98);}
+.app-card:hover{border-color:rgba(255,255,255,.16);}
+
+.app-icon{
+  width:52px;height:52px;border-radius:12px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:26px;flex-shrink:0;
+}
+.app-icon.yellow{background:rgba(254,208,0,.12);}
+.app-icon.red{background:rgba(232,52,26,.12);}
+
+.app-info{flex:1;}
+.app-name{font-family:var(--hd);font-size:22px;letter-spacing:.04em;color:var(--txt);margin-bottom:2px;}
+.app-desc{font-size:12px;color:var(--mut);line-height:1.4;}
+
+.app-arrow{font-size:20px;color:var(--mut);}
+
+.footer{margin-top:48px;font-size:11px;color:rgba(245,245,245,.2);text-align:center;letter-spacing:.06em;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="eyebrow">your tools</div>
+  <div class="title">MY APPS</div>
+  <div class="sub">Tap to open</div>
+
+  <div class="apps">
+    <a class="app-card yellow" href="habits.html">
+      <div class="app-icon yellow">✦</div>
+      <div class="app-info">
+        <div class="app-name">HABIT TRACKER</div>
+        <div class="app-desc">Monthly grid · streaks · daily ring · line graph</div>
+      </div>
+      <div class="app-arrow">›</div>
+    </a>
+    <a class="app-card red" href="shoot.html">
+      <div class="app-icon red">🎬</div>
+      <div class="app-info">
+        <div class="app-name">SHOOT ORGANIZER</div>
+        <div class="app-desc">Shot list · ideas board · photo mood board</div>
+      </div>
+      <div class="app-arrow">›</div>
+    </a>
+  </div>
+
+  <div class="footer">ADD TO HOME SCREEN IN SAFARI FOR APP FEEL</div>
+</div>
+<script>
+if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script>
+</body>
+</html>
