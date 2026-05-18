@@ -326,108 +326,72 @@ const TAGC={concept:'tc',visual:'tv',audio:'ta',location:'tl',talent:'tt',gear:'
 const TAGL={concept:'Concept',visual:'Visual',audio:'Audio',location:'Location',talent:'Talent',gear:'Gear'};
 
 let shoots=[],currentShootId=null,sFilter='all',iFilter='all',fullIdx=0,fullVisible=[],pendingPhoto=null;
-let db=null; // IndexedDB instance
 
 const tryLS=fn=>{try{return fn();}catch(e){return null;}};
 const uid=()=>Math.random().toString(36).slice(2,8);
 const g=id=>document.getElementById(id);
 
-// ── INDEXEDDB for photos ──
-function openDB(){
-  return new Promise((res,rej)=>{
-    const req=indexedDB.open('shoot_photos',1);
-    req.onupgradeneeded=e=>{
-      const db=e.target.result;
-      if(!db.objectStoreNames.contains('photos'))
-        db.createObjectStore('photos',{keyPath:'id'});
-    };
-    req.onsuccess=e=>{db=e.target.result;res(db);};
-    req.onerror=()=>rej(req.error);
-  });
-}
-function savePhoto(id,dataUrl){
-  return new Promise((res,rej)=>{
-    if(!db){res();return;}
-    const tx=db.transaction('photos','readwrite');
-    tx.objectStore('photos').put({id,dataUrl});
-    tx.oncomplete=()=>res();
-    tx.onerror=()=>rej(tx.error);
-  });
-}
-function loadPhoto(id){
-  return new Promise((res)=>{
-    if(!db){res(null);return;}
-    const tx=db.transaction('photos','readonly');
-    const req=tx.objectStore('photos').get(id);
-    req.onsuccess=()=>res(req.result?req.result.dataUrl:null);
-    req.onerror=()=>res(null);
-  });
-}
-function deletePhoto(id){
-  if(!db)return;
-  const tx=db.transaction('photos','readwrite');
-  tx.objectStore('photos').delete(id);
-}
-function loadAllPhotos(cards){
-  // Load photos for all cards in parallel
-  return Promise.all(cards.map(async card=>{
-    if(card.hasPhoto){
-      card.photo=await loadPhoto(card.id);
+// Compress image to a target max bytes by trying progressively lower quality
+function compressToTarget(dataUrl, maxW, maxH, targetBytes, cb){
+  const img = new Image();
+  img.onload = () => {
+    let w=img.width, h=img.height;
+    // Scale down to max dimensions first
+    if(w>maxW){h=Math.round(h*maxW/w);w=maxW;}
+    if(h>maxH){w=Math.round(w*maxH/h);h=maxH;}
+    const canvas=document.createElement('canvas');
+    canvas.width=w; canvas.height=h;
+    const ctx=canvas.getContext('2d');
+    ctx.drawImage(img,0,0,w,h);
+    // Try qualities from 0.5 down to 0.05 until we fit
+    const qualities=[0.5,0.35,0.2,0.12,0.07,0.04];
+    let result=null;
+    for(const q of qualities){
+      result=canvas.toDataURL('image/jpeg',q);
+      if(result.length<=targetBytes) break;
     }
-    return card;
-  }));
+    // If still too big, shrink canvas and retry at low quality
+    if(result.length>targetBytes){
+      const scale=Math.sqrt(targetBytes/result.length)*0.85;
+      const c2=document.createElement('canvas');
+      c2.width=Math.max(80,Math.round(w*scale));
+      c2.height=Math.max(80,Math.round(h*scale));
+      c2.getContext('2d').drawImage(img,0,0,c2.width,c2.height);
+      result=c2.toDataURL('image/jpeg',0.08);
+    }
+    cb(result);
+  };
+  img.src=dataUrl;
 }
 
-// ── SHOOTS ──
-function loadShoots(){
-  const ids=tryLS(()=>JSON.parse(localStorage.getItem('vs_shoot_ids')))||[];
-  shoots=ids.map(id=>tryLS(()=>JSON.parse(localStorage.getItem('vs_shoot_'+id)))).filter(Boolean);
+// Each photo target: 25KB base64 = ~18KB actual
+// 20 photos = 500KB — comfortably fits in localStorage
+const PHOTO_TARGET = 25000;
+
+// ── STORAGE ──
+function loadAll(){
+  const raw=tryLS(()=>localStorage.getItem('vs_data'));
+  if(raw){
+    try{
+      const parsed=JSON.parse(raw);
+      shoots=parsed.shoots||[];
+      currentShootId=parsed.current||null;
+    }catch(e){shoots=[];}
+  }
   if(!shoots.length){
     const id=uid();
     shoots=[{id,name:'My First Shoot',shots:defShots(),ideas:defIdeas(),inspo:defInspo()}];
   }
-  currentShootId=tryLS(()=>localStorage.getItem('vs_current'))||shoots[0].id;
-  if(!shoots.find(s=>s.id===currentShootId)) currentShootId=shoots[0].id;
-}
-
-async function loadAll(){
-  // Migrate from old single-key format
-  const oldData=tryLS(()=>JSON.parse(localStorage.getItem('vs_shoots')));
-  if(oldData&&oldData.length){
-    oldData.forEach(s=>{tryLS(()=>localStorage.setItem('vs_shoot_'+s.id,JSON.stringify(s)));});
-    tryLS(()=>localStorage.setItem('vs_shoot_ids',JSON.stringify(oldData.map(s=>s.id))));
-    tryLS(()=>localStorage.removeItem('vs_shoots'));
-  }
-  try { await openDB(); } catch(e) { db=null; console.warn('IndexedDB unavailable',e); }
-  loadShoots();
-  // Rehydrate ALL shoots' photos so switching shoots works instantly
-  await Promise.all(shoots.map(s=>attachPhotos(s)));
-}
-
-async function attachPhotos(shoot){
-  const cards=shoot.inspo||[];
-  // loadAllPhotos mutates each card.photo in place
-  await Promise.all(cards.map(async card=>{
-    if(card.hasPhoto && !card.photo){
-      card.photo = await loadPhoto(card.id);
-    }
-  }));
+  if(!currentShootId||!shoots.find(s=>s.id===currentShootId))
+    currentShootId=shoots[0].id;
 }
 
 function saveAll(){
-  const ids=shoots.map(s=>s.id);
-  tryLS(()=>localStorage.setItem('vs_shoot_ids',JSON.stringify(ids)));
-  tryLS(()=>localStorage.setItem('vs_current',currentShootId));
-  shoots.forEach(shoot=>{
-    // Strip photo data before saving to localStorage — only metadata goes here
-    // Photos live in IndexedDB; hasPhoto:true tells loadAll to fetch them back
-    const slim={...shoot,inspo:(shoot.inspo||[]).map(c=>{
-      const hasP = !!(c.photo || c.hasPhoto);
-      const{photo,...rest}=c;
-      return{...rest, hasPhoto:hasP};
-    })};
-    tryLS(()=>localStorage.setItem('vs_shoot_'+shoot.id, JSON.stringify(slim)));
-  });
+  const payload=JSON.stringify({shoots,current:currentShootId});
+  const ok=tryLS(()=>{localStorage.setItem('vs_data',payload);return true;});
+  if(!ok){
+    toast('⚠️ Storage full — delete some cards with photos');
+  }
 }
 
 function currentShoot(){return shoots.find(s=>s.id===currentShootId)||shoots[0];}
@@ -435,6 +399,7 @@ function S(){return currentShoot().shots;}
 function I(){return currentShoot().ideas;}
 function P(){return currentShoot().inspo;}
 
+// ── SHOOTS ──
 function createShoot(name){
   if(!name.trim())return;
   const id=uid();
@@ -442,30 +407,22 @@ function createShoot(name){
   currentShootId=id;
   saveAll();renderShootBar();renderAll();
 }
-async function switchShoot(id){
+function switchShoot(id){
   currentShootId=id;
-  saveAll();
-  await attachPhotos(currentShoot());
-  renderShootBar();renderAll();
+  saveAll();renderShootBar();renderAll();
   g('modal-bg').classList.remove('on');
 }
 function deleteShoot(id){
   if(shoots.length===1){toast('Need at least one shoot!');return;}
   if(!confirm('Delete this shoot and all its data?'))return;
-  // Clean up photos from IndexedDB
-  const shoot=shoots.find(s=>s.id===id);
-  if(shoot)(shoot.inspo||[]).forEach(c=>deletePhoto(c.id));
-  tryLS(()=>localStorage.removeItem('vs_shoot_'+id));
   shoots=shoots.filter(s=>s.id!==id);
   if(currentShootId===id)currentShootId=shoots[0].id;
   saveAll();renderShootBar();renderAll();renderShootModal();
 }
-
 function renderShootBar(){
   const bar=g('shoot-bar');
-  bar.innerHTML=shoots.map(s=>`
-    <div class="shoot-pill${s.id===currentShootId?' on':''}" data-sid="${s.id}">${s.name}</div>
-  `).join('')+`<button class="shoot-pill-new" id="open-modal-btn" title="Manage shoots">⊕</button>`;
+  bar.innerHTML=shoots.map(s=>`<div class="shoot-pill${s.id===currentShootId?' on':''}" data-sid="${s.id}">${s.name}</div>`).join('')
+    +`<button class="shoot-pill-new" id="open-modal-btn" title="Manage shoots">⊕</button>`;
   bar.querySelectorAll('[data-sid]').forEach(el=>el.addEventListener('click',()=>switchShoot(el.dataset.sid)));
   g('open-modal-btn').addEventListener('click',()=>{renderShootModal();g('modal-bg').classList.add('on');});
 }
@@ -474,7 +431,7 @@ function renderShootModal(){
   list.innerHTML=shoots.map(s=>`
     <div class="shoot-item${s.id===currentShootId?' on':''}">
       <div class="shoot-item-name" data-sid="${s.id}">${s.name}</div>
-      <div class="shoot-item-count">${s.shots.length} shots · ${(s.inspo||[]).length} cards</div>
+      <div class="shoot-item-count">${(s.shots||[]).length} shots · ${(s.inspo||[]).length} cards</div>
       <button class="shoot-item-del" data-del="${s.id}">✕</button>
     </div>`).join('');
   list.querySelectorAll('[data-sid]').forEach(el=>el.addEventListener('click',()=>switchShoot(el.dataset.sid)));
@@ -482,10 +439,10 @@ function renderShootModal(){
 }
 function renderAll(){
   const panel=document.querySelector('.panel.on');
-  const active=panel?panel.id.replace('panel-',''):'shots';
-  if(active==='shots')renderShots();
-  else if(active==='ideas')renderIdeas();
-  else if(active==='inspo')renderInspo();
+  const id=panel?panel.id.replace('panel-',''):'shots';
+  if(id==='shots')renderShots();
+  else if(id==='ideas')renderIdeas();
+  else if(id==='inspo')renderInspo();
 }
 function showPanel(id){
   document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));
@@ -576,28 +533,17 @@ function renderIdeas(){
 }
 
 // ── INSPO ──
-function compressImage(dataUrl,maxW,maxH,quality,cb){
-  const img=new Image();
-  img.onload=()=>{
-    let w=img.width,h=img.height;
-    if(w>maxW){h=Math.round(h*maxW/w);w=maxW;}
-    if(h>maxH){w=Math.round(w*maxH/h);h=maxH;}
-    const c=document.createElement('canvas');c.width=w;c.height=h;
-    c.getContext('2d').drawImage(img,0,0,w,h);
-    cb(c.toDataURL('image/jpeg',quality));
-  };
-  img.src=dataUrl;
-}
 function setupPhotoInputs(){
-  ['photo-file','photo-camera'].forEach(id=>{
-    g(id).addEventListener('change',e=>{
+  ['photo-file','photo-camera'].forEach(inputId=>{
+    g(inputId).addEventListener('change',e=>{
       const file=e.target.files[0];if(!file)return;
       const reader=new FileReader();
       reader.onload=ev=>{
-        compressImage(ev.target.result,1200,1600,0.72,compressed=>{
+        compressToTarget(ev.target.result,600,800,PHOTO_TARGET,compressed=>{
           pendingPhoto=compressed;
           const prev=g('up-preview');prev.src=compressed;prev.style.display='block';
-          toast('Photo ready!');
+          const kb=Math.round(compressed.length/1024);
+          toast('Photo ready! (~'+kb+'KB)');
         });
       };
       reader.readAsDataURL(file);
@@ -606,34 +552,23 @@ function setupPhotoInputs(){
   });
 }
 
-async function addInspo(){
+function addInspo(){
   const title=g('iptitle').value.trim()||'Untitled';
-  const cardId=uid();
-  const card={id:cardId,title,emoji:g('ipemoji').value||'🎬',kind:g('ipkind').value,color:g('ipcolor').value,body:g('ipbody').value.trim(),starred:false,photo:pendingPhoto||null,hasPhoto:!!pendingPhoto};
-  // Save photo to IndexedDB first
-  if(pendingPhoto){
-    await savePhoto(cardId,pendingPhoto).catch(()=>{});
-  }
-  P().push(card);
+  P().push({id:uid(),title,emoji:g('ipemoji').value||'🎬',kind:g('ipkind').value,color:g('ipcolor').value,body:g('ipbody').value.trim(),starred:false,photo:pendingPhoto||null});
   g('iptitle').value='';g('ipemoji').value='';g('ipbody').value='';
   g('up-preview').style.display='none';g('up-preview').src='';
   pendingPhoto=null;
-  saveAll();renderInspo();toast('Card added!');
+  saveAll();renderInspo();toast('Card saved!');
 }
-
 function starInspo(id){const c=P().find(x=>x.id===id);if(c){c.starred=!c.starred;saveAll();renderInspo();}}
-function delInspo(id){
-  deletePhoto(id);
-  currentShoot().inspo=P().filter(x=>x.id!==id);
-  saveAll();renderInspo();
-}
+function delInspo(id){currentShoot().inspo=P().filter(x=>x.id!==id);saveAll();renderInspo();}
 
 function getVisible(){
   const inspo=P();
   if(iFilter==='starred')return inspo.filter(c=>c.starred);
   if(iFilter==='mood')return inspo.filter(c=>c.kind==='mood');
   if(iFilter==='ref')return inspo.filter(c=>c.kind==='ref');
-  if(iFilter==='photo')return inspo.filter(c=>c.photo||c.hasPhoto);
+  if(iFilter==='photo')return inspo.filter(c=>c.photo);
   return inspo;
 }
 function openFull(id){
@@ -670,7 +605,7 @@ function renderInspo(){
         ${c.photo?`<img src="${c.photo}" alt="${c.title}" style="width:100%;height:100%;object-fit:cover;display:block;"/>`:`<span class="ipmoji">${c.emoji}</span>`}
         <div class="ipovl">
           <div class="iplbl">${c.title}</div>
-          <div class="ipsub">${c.kind==='mood'?'🎨 Mood':'📎 Ref'}${(c.photo||c.hasPhoto)?' · 📷':''}</div>
+          <div class="ipsub">${c.kind==='mood'?'🎨 Mood':'📎 Ref'}${c.photo?' · 📷':''}</div>
         </div>
         <button class="ipstar" data-star="${c.id}">${c.starred?'⭐':'☆'}</button>
       </div>
@@ -694,12 +629,12 @@ function defShots(){return[
 function defIdeas(){return[
   {id:uid(),text:'Extreme close-up opening — pull back to reveal location',tag:'concept',detail:'Creates mystery and context in one move.',pinned:false},
   {id:uid(),text:'Natural window light for interview setup',tag:'visual',detail:'Soft side light, bounce card opposite side.',pinned:false},
-  {id:uid(),text:'Record 2 min ambience at every location',tag:'audio',detail:'Essential for smooth edits and natural sound design.',pinned:true},
+  {id:uid(),text:'Record 2 min ambience at every location',tag:'audio',detail:'Essential for smooth edits.',pinned:true},
 ];}
 function defInspo(){return[
-  {id:uid(),title:'Golden Hour Silhouette',emoji:'🌅',kind:'mood',color:'#7c3a00',body:'Warm backlight, subject as shadow.',starred:false,photo:null,hasPhoto:false},
-  {id:uid(),title:'Clean Product Reveal',emoji:'🎞',kind:'ref',color:'#1a1a2e',body:'Minimal white studio. Sharp shadows. Slow push-in.',starred:true,photo:null,hasPhoto:false},
-  {id:uid(),title:'Handheld Intimacy',emoji:'🎥',kind:'mood',color:'#1a3a2e',body:'Slightly shaky, documentary feel. Close to subject.',starred:false,photo:null,hasPhoto:false},
+  {id:uid(),title:'Golden Hour Silhouette',emoji:'🌅',kind:'mood',color:'#7c3a00',body:'Warm backlight, subject as shadow.',starred:false,photo:null},
+  {id:uid(),title:'Clean Product Reveal',emoji:'🎞',kind:'ref',color:'#1a1a2e',body:'Minimal white studio. Sharp shadows.',starred:true,photo:null},
+  {id:uid(),title:'Handheld Intimacy',emoji:'🎥',kind:'mood',color:'#1a3a2e',body:'Slightly shaky, documentary feel.',starred:false,photo:null},
 ];}
 
 // EVENTS
@@ -712,7 +647,6 @@ g('new-shoot-name').addEventListener('keydown',e=>{if(e.key==='Enter'){createSho
 g('new-shoot-btn').addEventListener('click',()=>{createShoot(g('new-shoot-name').value);g('new-shoot-name').value='';});
 g('modal-close').addEventListener('click',()=>g('modal-bg').classList.remove('on'));
 g('modal-bg').addEventListener('click',e=>{if(e.target===g('modal-bg'))g('modal-bg').classList.remove('on');});
-
 g('filter-row').querySelectorAll('.fp').forEach(btn=>{
   btn.addEventListener('click',()=>{sFilter=btn.dataset.f;g('filter-row').querySelectorAll('.fp').forEach(b=>b.classList.remove('on'));btn.classList.add('on');renderShots();});
 });
@@ -722,18 +656,16 @@ g('inspo-filters').querySelectorAll('.dbtn').forEach(btn=>{
 g('ipf-close').addEventListener('click',()=>g('ipfull').classList.remove('on'));
 g('ipf-prev').addEventListener('click',()=>stepFull(-1));
 g('ipf-next').addEventListener('click',()=>stepFull(1));
-
 let tx=0;
 g('ipfull').addEventListener('touchstart',e=>{tx=e.touches[0].clientX;},{passive:true});
 g('ipfull').addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-tx;if(Math.abs(dx)>50)stepFull(dx<0?1:-1);},{passive:true});
-
 g('panel-inspo').addEventListener('dragover',e=>{e.preventDefault();});
 g('panel-inspo').addEventListener('drop',e=>{
   e.preventDefault();const file=e.dataTransfer.files[0];
   if(!file||!file.type.startsWith('image/'))return;
   const reader=new FileReader();
   reader.onload=ev=>{
-    compressImage(ev.target.result,1200,1600,0.72,compressed=>{
+    compressToTarget(ev.target.result,600,800,PHOTO_TARGET,compressed=>{
       pendingPhoto=compressed;
       const prev=g('up-preview');prev.src=compressed;prev.style.display='block';
       toast('Photo ready!');
@@ -743,7 +675,9 @@ g('panel-inspo').addEventListener('drop',e=>{
 });
 
 setupPhotoInputs();
-loadAll().then(()=>{renderShootBar();renderShots();});
+loadAll();
+renderShootBar();
+renderShots();
 </script>
 
 </body>
