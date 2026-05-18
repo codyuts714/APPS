@@ -140,6 +140,30 @@ textarea.fi{height:54px;padding:7px 9px;resize:none;line-height:1.4;}
 .empty-icon{font-size:36px;margin-bottom:7px;}
 .empty-text{font-size:13px;}
 
+/* SHOOT SWITCHER */
+.shoot-bar{display:flex;align-items:center;gap:0;border-bottom:2px solid var(--ink);background:var(--paper);padding:0;overflow-x:auto;}
+.shoot-bar::-webkit-scrollbar{display:none;}
+.shoot-pill{padding:8px 14px;font-family:var(--hd);font-size:13px;letter-spacing:.06em;color:var(--muted);cursor:pointer;white-space:nowrap;border-right:1px solid var(--border);flex-shrink:0;transition:color .15s;position:relative;}
+.shoot-pill.on{color:var(--ink);}
+.shoot-pill.on::after{content:'';position:absolute;bottom:-2px;left:0;right:0;height:2px;background:var(--red);}
+.shoot-pill-new{padding:8px 12px;font-size:18px;cursor:pointer;color:var(--muted);flex-shrink:0;border:none;background:none;}
+.shoot-pill-new:hover{color:var(--red);}
+
+/* SHOOT MODAL */
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:150;display:none;align-items:flex-end;}
+.modal-bg.on{display:flex;}
+.modal{background:var(--paper);border-radius:14px 14px 0 0;border-top:2px solid var(--ink);width:100%;padding:18px 16px calc(var(--sb)+20px);}
+.modal-title{font-family:var(--hd);font-size:20px;letter-spacing:.05em;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;}
+.modal-close{background:none;border:none;font-size:20px;cursor:pointer;color:var(--muted);}
+.shoot-list-modal{display:flex;flex-direction:column;gap:8px;margin-bottom:12px;max-height:40vh;overflow-y:auto;}
+.shoot-item{display:flex;align-items:center;gap:10px;background:#fff;border:1.5px solid var(--border);border-radius:7px;padding:10px 12px;cursor:pointer;}
+.shoot-item.on{border-color:var(--red);}
+.shoot-item-name{flex:1;font-size:14px;font-weight:600;}
+.shoot-item-count{font-size:11px;color:var(--muted);}
+.shoot-item-del{background:none;border:none;color:var(--border);font-size:14px;cursor:pointer;padding:2px 4px;}
+.shoot-item-del:hover{color:var(--red);}
+.shoot-new-row{display:flex;gap:8px;}
+
 .toast{position:fixed;bottom:calc(var(--sb) + 76px);left:50%;transform:translateX(-50%) translateY(16px);background:var(--ink);color:var(--paper);border-radius:99px;padding:7px 18px;font-size:12px;font-weight:600;opacity:0;pointer-events:none;transition:all .2s;z-index:300;white-space:nowrap;}
 .toast.on{opacity:1;transform:translateX(-50%) translateY(0);}
 </style>
@@ -152,6 +176,24 @@ textarea.fi{height:54px;padding:7px 9px;resize:none;line-height:1.4;}
   <div class="nt" id="nt-ideas" onclick="showPanel('ideas')"><span class="ni">💡</span>IDEAS</div>
   <div class="nt" id="nt-inspo" onclick="showPanel('inspo')"><span class="ni">✨</span>INSPO</div>
 </nav>
+
+<!-- SHOOT SWITCHER -->
+<div class="shoot-bar" id="shoot-bar"></div>
+
+<!-- SHOOT MANAGER MODAL -->
+<div class="modal-bg" id="modal-bg">
+  <div class="modal">
+    <div class="modal-title">
+      MY SHOOTS
+      <button class="modal-close" id="modal-close">✕</button>
+    </div>
+    <div class="shoot-list-modal" id="shoot-list-modal"></div>
+    <div class="shoot-new-row">
+      <input class="fi" id="new-shoot-name" placeholder="New shoot name…" style="flex:1;"/>
+      <button class="badd" style="width:auto;padding:0 16px;" id="new-shoot-btn">+ Create</button>
+    </div>
+  </div>
+</div>
 
 <!-- SHOTS -->
 <div class="panel on" id="panel-shots">
@@ -283,42 +325,80 @@ const BDGE={wide:['bw','Wide'],close:['bc','Close-up'],broll:['bb','B-Roll'],tal
 const TAGC={concept:'tc',visual:'tv',audio:'ta',location:'tl',talent:'tt',gear:'tg'};
 const TAGL={concept:'Concept',visual:'Visual',audio:'Audio',location:'Location',talent:'Talent',gear:'Gear'};
 
-let shots=[],ideas=[],inspo=[],sFilter='all',iFilter='all',fullIdx=0,fullVisible=[];
+let shoots=[],currentShootId=null,sFilter='all',iFilter='all',fullIdx=0,fullVisible=[],pendingPhoto=null;
 
-function tryLS(fn){try{return fn();}catch(e){return null;}}
+const tryLS=fn=>{try{return fn();}catch(e){return null;}};
 const uid=()=>Math.random().toString(36).slice(2,8);
 const g=id=>document.getElementById(id);
 
-function load(){
-  shots=tryLS(()=>JSON.parse(localStorage.getItem('vs_s')))||defShots();
-  ideas=tryLS(()=>JSON.parse(localStorage.getItem('vs_i')))||defIdeas();
-  inspo=tryLS(()=>JSON.parse(localStorage.getItem('vs_p')))||defInspo();
+// ── SHOOTS (top-level containers) ──
+function loadAll(){
+  shoots=tryLS(()=>JSON.parse(localStorage.getItem('vs_shoots')))||[];
+  if(!shoots.length){
+    const id=uid();
+    shoots=[{id,name:'My First Shoot',shots:defShots(),ideas:defIdeas(),inspo:defInspo()}];
+  }
+  currentShootId=tryLS(()=>localStorage.getItem('vs_current'))||shoots[0].id;
+  if(!shoots.find(s=>s.id===currentShootId)) currentShootId=shoots[0].id;
 }
 function saveAll(){
-  tryLS(()=>localStorage.setItem('vs_s',JSON.stringify(shots)));
-  tryLS(()=>localStorage.setItem('vs_i',JSON.stringify(ideas)));
-  tryLS(()=>localStorage.setItem('vs_p',JSON.stringify(inspo)));
+  tryLS(()=>localStorage.setItem('vs_shoots',JSON.stringify(shoots)));
+  tryLS(()=>localStorage.setItem('vs_current',currentShootId));
+}
+function currentShoot(){return shoots.find(s=>s.id===currentShootId)||shoots[0];}
+// shorthand accessors into current shoot
+function S(){return currentShoot().shots;}
+function I(){return currentShoot().ideas;}
+function P(){return currentShoot().inspo;}
+
+function createShoot(name){
+  if(!name.trim())return;
+  const id=uid();
+  shoots.push({id,name:name.trim(),shots:[],ideas:[],inspo:[]});
+  currentShootId=id;
+  saveAll();renderShootBar();renderAll();
+}
+function switchShoot(id){
+  currentShootId=id;
+  saveAll();renderShootBar();renderAll();
+  g('modal-bg').classList.remove('on');
+}
+function deleteShoot(id){
+  if(shoots.length===1){toast('Need at least one shoot!');return;}
+  if(!confirm('Delete this shoot and all its data?'))return;
+  shoots=shoots.filter(s=>s.id!==id);
+  if(currentShootId===id)currentShootId=shoots[0].id;
+  saveAll();renderShootBar();renderAll();renderShootModal();
 }
 
-function defShots(){return[
-  {id:uid(),name:'Opening establishing shot',type:'wide',duration:'0:15',notes:'Golden hour if possible',done:false},
-  {id:uid(),name:'Product hero close-up',type:'close',duration:'0:10',notes:'Macro lens, clean bg',done:false},
-  {id:uid(),name:'Behind the scenes cutaways',type:'broll',duration:'0:30',notes:'Natural, candid feel',done:true},
-  {id:uid(),name:'Presenter intro to camera',type:'talking',duration:'1:00',notes:'Eye line at lens, lapel mic',done:false},
-];}
-function defIdeas(){return[
-  {id:uid(),text:'Extreme close-up opening — pull back to reveal location',tag:'concept',detail:'Creates mystery and context in one move.',pinned:false},
-  {id:uid(),text:'Natural window light for interview setup',tag:'visual',detail:'Soft side light, bounce card opposite side.',pinned:false},
-  {id:uid(),text:'Record 2 min ambience at every location',tag:'audio',detail:'Essential for smooth edits and natural sound design.',pinned:true},
-];}
-function defInspo(){return[
-  {id:uid(),title:'Golden Hour Silhouette',emoji:'🌅',kind:'mood',color:'#7c3a00',body:'Warm backlight, subject as shadow. Think Wong Kar-wai.',starred:false},
-  {id:uid(),title:'Clean Product Reveal',emoji:'🎞',kind:'ref',color:'#1a1a2e',body:'Minimal white studio. Sharp shadows. Slow push-in.',starred:true},
-  {id:uid(),title:'Handheld Intimacy',emoji:'🎥',kind:'mood',color:'#1a3a2e',body:'Slightly shaky, documentary feel. Close to subject.',starred:false},
-  {id:uid(),title:'Neon Night Texture',emoji:'🌃',kind:'mood',color:'#1a0a2e',body:'Coloured practical lights. Rain-slicked streets.',starred:false},
-  {id:uid(),title:'Aerial Grid Reveal',emoji:'🚁',kind:'ref',color:'#0a1a3a',body:'Top-down symmetry. Slowly zoom out. Cinematic scale.',starred:true},
-  {id:uid(),title:'Talking Head w/ Depth',emoji:'🎙',kind:'ref',color:'#2e1a0a',body:'Subject sharp, busy background blurred. 85mm+.',starred:false},
-];}
+function renderShootBar(){
+  const bar=g('shoot-bar');
+  bar.innerHTML=shoots.map(s=>`
+    <div class="shoot-pill${s.id===currentShootId?' on':''}" data-sid="${s.id}">${s.name}</div>
+  `).join('')+`<button class="shoot-pill-new" id="open-modal-btn" title="Manage shoots">⊕</button>`;
+  bar.querySelectorAll('[data-sid]').forEach(el=>el.addEventListener('click',()=>switchShoot(el.dataset.sid)));
+  g('open-modal-btn').addEventListener('click',()=>{renderShootModal();g('modal-bg').classList.add('on');});
+}
+
+function renderShootModal(){
+  const list=g('shoot-list-modal');
+  list.innerHTML=shoots.map(s=>`
+    <div class="shoot-item${s.id===currentShootId?' on':''}">
+      <div class="shoot-item-name" data-sid="${s.id}">${s.name}</div>
+      <div class="shoot-item-count">${s.shots.length} shots · ${s.inspo.length} cards</div>
+      <button class="shoot-item-del" data-del="${s.id}">✕</button>
+    </div>`).join('');
+  list.querySelectorAll('[data-sid]').forEach(el=>el.addEventListener('click',()=>switchShoot(el.dataset.sid)));
+  list.querySelectorAll('[data-del]').forEach(el=>el.addEventListener('click',e=>{e.stopPropagation();deleteShoot(el.dataset.del);}));
+}
+
+function renderAll(){
+  const panel=document.querySelector('.panel.on');
+  const active=panel?panel.id.replace('panel-',''):'shots';
+  if(active==='shots')renderShots();
+  else if(active==='ideas')renderIdeas();
+  else if(active==='inspo')renderInspo();
+}
 
 function showPanel(id){
   document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));
@@ -335,22 +415,22 @@ function toast(msg){
   clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2000);
 }
 
-/* ── SHOTS ── */
+// ── SHOTS ──
 function addShot(){
   const name=g('sn').value.trim();if(!name)return;
-  shots.push({id:uid(),name,type:g('st2').value,duration:g('sd').value.trim(),notes:g('snotes').value.trim(),done:false});
+  S().push({id:uid(),name,type:g('st2').value,duration:g('sd').value.trim(),notes:g('snotes').value.trim(),done:false});
   g('sn').value='';g('sd').value='';g('snotes').value='';
   saveAll();renderShots();toast('Shot added!');
 }
 function toggleShot(id){
-  const s=shots.find(x=>x.id===id);if(!s)return;
+  const s=S().find(x=>x.id===id);if(!s)return;
   s.done=!s.done;saveAll();renderShots();
   if(s.done)toast('✓ Shot done!');
 }
-function delShot(id){shots=shots.filter(x=>x.id!==id);saveAll();renderShots();}
+function delShot(id){currentShoot().shots=S().filter(x=>x.id!==id);saveAll();renderShots();}
 
 function renderShots(){
-  const done=shots.filter(s=>s.done).length;
+  const shots=S(),done=shots.filter(s=>s.done).length;
   g('shot-ct').textContent=shots.length+' shot'+(shots.length!==1?'s':'');
   g('prog-lbl').textContent=done+' / '+shots.length+' done';
   g('pbf').style.width=(shots.length?Math.round(done/shots.length*100):0)+'%';
@@ -375,22 +455,23 @@ function renderShots(){
   el.querySelectorAll('.sdel').forEach(b=>b.addEventListener('click',()=>delShot(b.dataset.id)));
 }
 
-/* ── IDEAS ── */
+// ── IDEAS ──
 function addIdea(){
   const text=g('itxt').value.trim();if(!text)return;
-  ideas.push({id:uid(),text,tag:g('itag').value,detail:g('idet').value.trim(),pinned:false});
+  I().push({id:uid(),text,tag:g('itag').value,detail:g('idet').value.trim(),pinned:false});
   g('itxt').value='';g('idet').value='';
   saveAll();renderIdeas();toast('Idea saved!');
 }
-function pinIdea(id){const i=ideas.find(x=>x.id===id);if(i){i.pinned=!i.pinned;saveAll();renderIdeas();}}
+function pinIdea(id){const i=I().find(x=>x.id===id);if(i){i.pinned=!i.pinned;saveAll();renderIdeas();}}
 function toShots(id){
-  const i=ideas.find(x=>x.id===id);if(!i)return;
-  shots.push({id:uid(),name:i.text,type:'other',duration:'',notes:i.detail,done:false});
+  const i=I().find(x=>x.id===id);if(!i)return;
+  S().push({id:uid(),name:i.text,type:'other',duration:'',notes:i.detail,done:false});
   saveAll();showPanel('shots');toast('Added to shot list!');
 }
-function delIdea(id){ideas=ideas.filter(x=>x.id!==id);saveAll();renderIdeas();}
+function delIdea(id){currentShoot().ideas=I().filter(x=>x.id!==id);saveAll();renderIdeas();}
 
 function renderIdeas(){
+  const ideas=I();
   g('idea-ct').textContent=ideas.length+' idea'+(ideas.length!==1?'s':'');
   const sorted=[...ideas].sort((a,b)=>b.pinned-a.pinned);
   const el=g('ideas-list');
@@ -411,9 +492,7 @@ function renderIdeas(){
   el.querySelectorAll('[data-shots]').forEach(b=>b.addEventListener('click',()=>toShots(b.dataset.shots)));
 }
 
-/* ── INSPO ── */
-let pendingPhoto=null; // base64 string
-
+// ── INSPO ──
 function setupPhotoInputs(){
   ['photo-file','photo-camera'].forEach(id=>{
     g(id).addEventListener('change',e=>{
@@ -421,38 +500,28 @@ function setupPhotoInputs(){
       const reader=new FileReader();
       reader.onload=ev=>{
         pendingPhoto=ev.target.result;
-        const prev=g('up-preview');
-        prev.src=pendingPhoto;prev.style.display='block';
+        const prev=g('up-preview');prev.src=pendingPhoto;prev.style.display='block';
         toast('Photo ready!');
       };
       reader.readAsDataURL(file);
-      e.target.value=''; // reset so same file can be re-selected
+      e.target.value='';
     });
   });
 }
 
 function addInspo(){
   const title=g('iptitle').value.trim()||'Untitled';
-  if(!pendingPhoto&&!title&&title==='Untitled'){g('iptitle').focus();return;}
-  inspo.push({
-    id:uid(),
-    title,
-    emoji:g('ipemoji').value||'🎬',
-    kind:g('ipkind').value,
-    color:g('ipcolor').value,
-    body:g('ipbody').value.trim(),
-    starred:false,
-    photo:pendingPhoto||null
-  });
+  P().push({id:uid(),title,emoji:g('ipemoji').value||'🎬',kind:g('ipkind').value,color:g('ipcolor').value,body:g('ipbody').value.trim(),starred:false,photo:pendingPhoto||null});
   g('iptitle').value='';g('ipemoji').value='';g('ipbody').value='';
   g('up-preview').style.display='none';g('up-preview').src='';
   pendingPhoto=null;
   saveAll();renderInspo();toast('Card added!');
 }
-function starInspo(id){const c=inspo.find(x=>x.id===id);if(c){c.starred=!c.starred;saveAll();renderInspo();}}
-function delInspo(id){inspo=inspo.filter(x=>x.id!==id);saveAll();renderInspo();}
+function starInspo(id){const c=P().find(x=>x.id===id);if(c){c.starred=!c.starred;saveAll();renderInspo();}}
+function delInspo(id){currentShoot().inspo=P().filter(x=>x.id!==id);saveAll();renderInspo();}
 
 function getVisible(){
+  const inspo=P();
   if(iFilter==='starred')return inspo.filter(c=>c.starred);
   if(iFilter==='mood')return inspo.filter(c=>c.kind==='mood');
   if(iFilter==='ref')return inspo.filter(c=>c.kind==='ref');
@@ -471,7 +540,6 @@ function showFull(){
   g('ifsub').textContent=(c.kind==='mood'?'🎨 Mood':'📎 Reference')+(c.starred?' · ⭐':'');
   g('ifb').textContent=c.body||'';
   g('ipf-counter').textContent=`${fullIdx+1}/${fullVisible.length}`;
-
   const wrap=g('ipf-img-wrap');
   if(c.photo){
     wrap.innerHTML=`<img src="${c.photo}" alt="${c.title}" style="max-width:100%;max-height:100%;object-fit:contain;"/>`;
@@ -492,73 +560,68 @@ function renderInspo(){
   gr.innerHTML=vis.map(c=>`
     <div class="ipc" data-open="${c.id}">
       <div class="ipvis" style="background:${c.color};">
-        ${c.photo
-          ? `<img src="${c.photo}" alt="${c.title}" style="width:100%;height:100%;object-fit:cover;display:block;"/>`
-          : `<span class="ipmoji">${c.emoji}</span>`}
+        ${c.photo?`<img src="${c.photo}" alt="${c.title}" style="width:100%;height:100%;object-fit:cover;display:block;"/>`:`<span class="ipmoji">${c.emoji}</span>`}
         <div class="ipovl">
           <div class="iplbl">${c.title}</div>
           <div class="ipsub">${c.kind==='mood'?'🎨 Mood':'📎 Ref'}${c.photo?' · 📷':''}</div>
         </div>
         <button class="ipstar" data-star="${c.id}">${c.starred?'⭐':'☆'}</button>
       </div>
-      <div class="ipbot"><div class="ipmd">${c.body?c.body.substring(0,40)+(c.body.length>40?'…':''):'Tap to view'}</div></div>
+      <div class="ipbot" style="display:flex;align-items:center;gap:6px;">
+        <div class="ipmd" style="flex:1;">${c.body?c.body.substring(0,38)+(c.body.length>38?'…':''):'Tap to view'}</div>
+        <button class="ipdel" data-del="${c.id}" style="background:none;border:none;color:var(--border);cursor:pointer;font-size:13px;padding:2px 4px;flex-shrink:0;">✕</button>
+      </div>
     </div>`).join('');
   gr.querySelectorAll('[data-open]').forEach(el=>el.addEventListener('click',()=>openFull(el.dataset.open)));
   gr.querySelectorAll('[data-star]').forEach(btn=>btn.addEventListener('click',e=>{e.stopPropagation();starInspo(btn.dataset.star);}));
+  gr.querySelectorAll('.ipdel').forEach(btn=>btn.addEventListener('click',e=>{e.stopPropagation();if(confirm('Delete this card?'))delInspo(btn.dataset.del);}));
 }
 
-/* EVENTS */
+// defaults for a fresh shoot
+function defShots(){return[{id:uid(),name:'Opening establishing shot',type:'wide',duration:'0:15',notes:'Golden hour if possible',done:false},{id:uid(),name:'Product hero close-up',type:'close',duration:'0:10',notes:'Macro lens, clean bg',done:false},{id:uid(),name:'Behind the scenes cutaways',type:'broll',duration:'0:30',notes:'Natural, candid feel',done:true},{id:uid(),name:'Presenter intro to camera',type:'talking',duration:'1:00',notes:'Eye line at lens, lapel mic',done:false}];}
+function defIdeas(){return[{id:uid(),text:'Extreme close-up opening — pull back to reveal location',tag:'concept',detail:'Creates mystery and context in one move.',pinned:false},{id:uid(),text:'Natural window light for interview setup',tag:'visual',detail:'Soft side light, bounce card opposite side.',pinned:false},{id:uid(),text:'Record 2 min ambience at every location',tag:'audio',detail:'Essential for smooth edits and natural sound design.',pinned:true}];}
+function defInspo(){return[{id:uid(),title:'Golden Hour Silhouette',emoji:'🌅',kind:'mood',color:'#7c3a00',body:'Warm backlight, subject as shadow. Think Wong Kar-wai.',starred:false,photo:null},{id:uid(),title:'Clean Product Reveal',emoji:'🎞',kind:'ref',color:'#1a1a2e',body:'Minimal white studio. Sharp shadows. Slow push-in.',starred:true,photo:null},{id:uid(),title:'Handheld Intimacy',emoji:'🎥',kind:'mood',color:'#1a3a2e',body:'Slightly shaky, documentary feel. Close to subject.',starred:false,photo:null}];}
+
+// EVENTS
 g('sadd-btn').addEventListener('click',addShot);
 g('iadd-btn').addEventListener('click',addIdea);
 g('ipadd-btn').addEventListener('click',addInspo);
 g('sn').addEventListener('keydown',e=>{if(e.key==='Enter')addShot();});
 g('itxt').addEventListener('keydown',e=>{if(e.key==='Enter')addIdea();});
+g('new-shoot-name').addEventListener('keydown',e=>{if(e.key==='Enter'){createShoot(g('new-shoot-name').value);g('new-shoot-name').value='';}});
+g('new-shoot-btn').addEventListener('click',()=>{createShoot(g('new-shoot-name').value);g('new-shoot-name').value='';});
+g('modal-close').addEventListener('click',()=>g('modal-bg').classList.remove('on'));
+g('modal-bg').addEventListener('click',e=>{if(e.target===g('modal-bg'))g('modal-bg').classList.remove('on');});
 
 g('filter-row').querySelectorAll('.fp').forEach(btn=>{
-  btn.addEventListener('click',()=>{
-    sFilter=btn.dataset.f;
-    g('filter-row').querySelectorAll('.fp').forEach(b=>b.classList.remove('on'));
-    btn.classList.add('on');renderShots();
-  });
+  btn.addEventListener('click',()=>{sFilter=btn.dataset.f;g('filter-row').querySelectorAll('.fp').forEach(b=>b.classList.remove('on'));btn.classList.add('on');renderShots();});
 });
 g('inspo-filters').querySelectorAll('.dbtn').forEach(btn=>{
-  btn.addEventListener('click',()=>{
-    iFilter=btn.dataset.f;
-    g('inspo-filters').querySelectorAll('.dbtn').forEach(b=>b.classList.remove('on'));
-    btn.classList.add('on');renderInspo();
-  });
+  btn.addEventListener('click',()=>{iFilter=btn.dataset.f;g('inspo-filters').querySelectorAll('.dbtn').forEach(b=>b.classList.remove('on'));btn.classList.add('on');renderInspo();});
 });
 
 g('ipf-close').addEventListener('click',()=>g('ipfull').classList.remove('on'));
 g('ipf-prev').addEventListener('click',()=>stepFull(-1));
 g('ipf-next').addEventListener('click',()=>stepFull(1));
 
-/* SWIPE on fullscreen */
 let tx=0;
 g('ipfull').addEventListener('touchstart',e=>{tx=e.touches[0].clientX;},{passive:true});
 g('ipfull').addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-tx;if(Math.abs(dx)>50)stepFull(dx<0?1:-1);},{passive:true});
 
-/* DRAG & DROP onto the inspo panel */
 g('panel-inspo').addEventListener('dragover',e=>{e.preventDefault();});
 g('panel-inspo').addEventListener('drop',e=>{
-  e.preventDefault();
-  const file=e.dataTransfer.files[0];
+  e.preventDefault();const file=e.dataTransfer.files[0];
   if(!file||!file.type.startsWith('image/'))return;
   const reader=new FileReader();
-  reader.onload=ev=>{
-    pendingPhoto=ev.target.result;
-    const prev=g('up-preview');prev.src=pendingPhoto;prev.style.display='block';
-    toast('Photo ready — fill in details and add!');
-  };
+  reader.onload=ev=>{pendingPhoto=ev.target.result;const prev=g('up-preview');prev.src=pendingPhoto;prev.style.display='block';toast('Photo ready!');};
   reader.readAsDataURL(file);
 });
 
-/* Close fullscreen on backdrop click */
-g('ipfull').addEventListener('click',e=>{if(e.target===g('ipfull'))g('ipfull').classList.remove('on');});
-
 setupPhotoInputs();
-load();
+loadAll();
+renderShootBar();
 renderShots();
 </script>
+
 </body>
 </html>
