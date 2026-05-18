@@ -338,12 +338,39 @@ function loadAll(){
     const id=uid();
     shoots=[{id,name:'My First Shoot',shots:defShots(),ideas:defIdeas(),inspo:defInspo()}];
   }
+  // Re-attach photos stored separately by card id
+  shoots.forEach(shoot=>{
+    (shoot.inspo||[]).forEach(card=>{
+      if(card.hasPhoto){
+        card.photo=tryLS(()=>localStorage.getItem('vs_photo_'+card.id))||null;
+      }
+    });
+  });
   currentShootId=tryLS(()=>localStorage.getItem('vs_current'))||shoots[0].id;
   if(!shoots.find(s=>s.id===currentShootId)) currentShootId=shoots[0].id;
 }
 function saveAll(){
-  tryLS(()=>localStorage.setItem('vs_shoots',JSON.stringify(shoots)));
+  // Strip photos out of main object — save each separately so we never hit the 5MB limit
+  const shootsClean=shoots.map(shoot=>({
+    ...shoot,
+    inspo:(shoot.inspo||[]).map(card=>{
+      if(card.photo){
+        tryLS(()=>localStorage.setItem('vs_photo_'+card.id, card.photo));
+        const{photo,...rest}=card;
+        return{...rest,hasPhoto:true};
+      }
+      return{...card,hasPhoto:!!card.hasPhoto};
+    })
+  }));
+  const ok=tryLS(()=>{localStorage.setItem('vs_shoots',JSON.stringify(shootsClean));return true;});
+  if(!ok) toast('Save failed — storage full. Try deleting some photos.');
   tryLS(()=>localStorage.setItem('vs_current',currentShootId));
+}
+function cleanupOrphanPhotos(){
+  const allIds=new Set(shoots.flatMap(s=>(s.inspo||[]).map(c=>c.id)));
+  Object.keys(localStorage).filter(k=>k.startsWith('vs_photo_')).forEach(k=>{
+    if(!allIds.has(k.replace('vs_photo_','')))tryLS(()=>localStorage.removeItem(k));
+  });
 }
 function currentShoot(){return shoots.find(s=>s.id===currentShootId)||shoots[0];}
 // shorthand accessors into current shoot
@@ -493,15 +520,30 @@ function renderIdeas(){
 }
 
 // ── INSPO ──
+function compressImage(dataUrl, maxW, maxH, quality, cb){
+  const img=new Image();
+  img.onload=()=>{
+    let w=img.width,h=img.height;
+    if(w>maxW){h=Math.round(h*maxW/w);w=maxW;}
+    if(h>maxH){w=Math.round(w*maxH/h);h=maxH;}
+    const c=document.createElement('canvas');c.width=w;c.height=h;
+    c.getContext('2d').drawImage(img,0,0,w,h);
+    cb(c.toDataURL('image/jpeg',quality));
+  };
+  img.src=dataUrl;
+}
 function setupPhotoInputs(){
   ['photo-file','photo-camera'].forEach(id=>{
     g(id).addEventListener('change',e=>{
       const file=e.target.files[0];if(!file)return;
       const reader=new FileReader();
       reader.onload=ev=>{
-        pendingPhoto=ev.target.result;
-        const prev=g('up-preview');prev.src=pendingPhoto;prev.style.display='block';
-        toast('Photo ready!');
+        // Compress to max 1200px wide, 70% quality — keeps each photo under ~200KB
+        compressImage(ev.target.result,1200,1600,0.70,compressed=>{
+          pendingPhoto=compressed;
+          const prev=g('up-preview');prev.src=compressed;prev.style.display='block';
+          toast('Photo ready!');
+        });
       };
       reader.readAsDataURL(file);
       e.target.value='';
@@ -518,7 +560,12 @@ function addInspo(){
   saveAll();renderInspo();toast('Card added!');
 }
 function starInspo(id){const c=P().find(x=>x.id===id);if(c){c.starred=!c.starred;saveAll();renderInspo();}}
-function delInspo(id){currentShoot().inspo=P().filter(x=>x.id!==id);saveAll();renderInspo();}
+function delInspo(id){
+  // Remove separately stored photo too
+  tryLS(()=>localStorage.removeItem('vs_photo_'+id));
+  currentShoot().inspo=P().filter(x=>x.id!==id);
+  saveAll();renderInspo();
+}
 
 function getVisible(){
   const inspo=P();
